@@ -22,6 +22,16 @@ builder.Services.AddHttpClient<ApiClient>((services, client) =>
     client.BaseAddress = new Uri(baseUrl);
 });
 
+// AG-UI client (Human-in-the-loop demo page). SSE responses are long-lived, so no request timeout.
+builder.Services.AddHttpClient(AguiClientFactory.HttpClientName, (services, client) =>
+{
+    var configuration = services.GetRequiredService<IConfiguration>();
+    client.BaseAddress = new Uri(configuration["Api:BaseUrl"]
+        ?? throw new InvalidOperationException("Configuration value 'Api:BaseUrl' is required."));
+    client.Timeout = Timeout.InfiniteTimeSpan;
+});
+builder.Services.AddScoped<AguiClientFactory>();
+
 var app = builder.Build();
 
 // Configure the HTTP request pipeline.

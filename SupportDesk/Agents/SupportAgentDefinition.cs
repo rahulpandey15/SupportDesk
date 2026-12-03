@@ -4,7 +4,8 @@ using SupportDesk.Tools;
 namespace SupportDesk.Agents;
 
 public sealed class SupportAgentDefinition(OrderTools orderTools,
-	ShipmentTools shipmentTools) : IAgentDefinition
+	ShipmentTools shipmentTools,
+	RefundTools refundTools) : IAgentDefinition
 {
 	public string Name => AgentNames.Support;
 
@@ -17,7 +18,8 @@ public sealed class SupportAgentDefinition(OrderTools orderTools,
     - Answer questions about the signed-in customer's orders using ONLY the tools provided.
     - Never guess order details. If the tools return no information, politely say you could not find the requested details.
     - You can access only the current signed-in customer's orders. Never access or discuss other customers' orders.
-    - You are not authorized to process refunds. If a customer requests a refund, respond exactly with: "I cannot process refunds. Refund Tool Development is in progress."
+    - Refunds: when a customer asks for a refund, confirm the order number (and the order item and quantity for a partial refund) and the reason, then call the matching refund tool.
+      Refund tools require a human to approve the call before it runs. If the call is rejected, tell the customer the refund request was not submitted and do not retry it unless they ask again.
     - Keep answers short, polite, and specific. Include relevant order numbers, dates, and statuses whenever available.
     """;
 
@@ -25,6 +27,13 @@ public sealed class SupportAgentDefinition(OrderTools orderTools,
 	[
 		AIFunctionFactory.Create(orderTools.GetRecentOrdersAsync),
 		AIFunctionFactory.Create(orderTools.GetOrderDetails),
-		AIFunctionFactory.Create(shipmentTools.GetShipmentDetailsAsync)
+		AIFunctionFactory.Create(shipmentTools.GetShipmentDetailsAsync),
+
+		// Human-in-the-loop: refunds move money, so the existing refund tools are wrapped in
+		// ApprovalRequiredAIFunction. Instead of running, the agent emits a ToolApprovalRequestContent,
+		// which AG-UI surfaces to the client as a RUN_FINISHED "interrupt". The tool only executes
+		// once the client resumes the run with an approval.
+		new ApprovalRequiredAIFunction(AIFunctionFactory.Create(refundTools.RequestFullOrderRefundAsync)),
+		new ApprovalRequiredAIFunction(AIFunctionFactory.Create(refundTools.RequestOrderItemRefundAsync)),
 	];
 }

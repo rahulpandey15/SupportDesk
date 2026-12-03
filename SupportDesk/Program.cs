@@ -1,5 +1,7 @@
 using Azure.AI.Projects;
 using Azure.Identity;
+using Microsoft.Agents.AI;
+using Microsoft.Agents.AI.Hosting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Scalar.AspNetCore;
@@ -49,6 +51,12 @@ builder.Services.AddScoped<RefundTools>();
 builder.Services.AddScoped<ICustomerContext,CustomerContext>(); 
 builder.Services.AddScoped<ISessionStore,SqlSessionStore>();
 
+// AG-UI: protocol JSON support, per-customer session isolation, and a SQL-backed session store
+// (keyed by agent name) so interrupted human-in-the-loop runs can be resumed on a later request.
+builder.Services.AddAGUIServer();
+builder.Services.AddSingleton<AgentIsolationKeyProvider, CustomerIsolationKeyProvider>();
+builder.Services.AddKeyedScoped<AgentSessionStore, AguiSessionStore>(AgentNames.Support);
+
 
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
@@ -68,6 +76,7 @@ app.UseHttpsRedirection();
 app.UseMiddleware<CustomerContextMiddleware>();
 
 app.MapChatEndpoints();
+app.MapAguiEndpoints();
 
 app.Run();
 

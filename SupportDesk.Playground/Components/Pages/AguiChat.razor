@@ -1,0 +1,200 @@
+@page "/agui"
+@rendermode InteractiveServer
+@using System.Text.Json
+@using Microsoft.Extensions.AI
+@using SupportDesk.Playground.Services
+@inject AguiClientFactory ClientFactory
+
+<PageTitle>AG-UI · Human in the Loop</PageTitle>
+
+<h1>AG-UI · Human-in-the-loop</h1>
+<p class="text-muted">
+	Streams the support agent over the AG-UI protocol. Ask for a refund (e.g. <em>"I want a full refund for order 1042, it arrived damaged"</em>):
+	the agent pauses before running the refund tool and waits for your approval.
+</p>
+
+<div class="agui-toolbar">
+	<label for="customerId" class="form-label mb-0">Customer Id</label>
+	<input id="customerId" class="form-control customer-id" type="number" min="1"
+		   @bind="customerId" disabled="@(chatClient is not null || isBusy)" />
+	<button class="btn btn-outline-secondary" @onclick="NewConversation" disabled="@isBusy">New conversation</button>
+	<span class="thread-id">thread: <code>@threadId</code></span>
+</div>
+
+<div class="transcript">
+	@foreach (var entry in transcript)
+	{
+		<div class="entry @entry.Kind">
+			@if (entry.Kind == EntryKind.Activity)
+			{
+				<span>@entry.Text</span>
+			}
+			else
+			{
+				<div class="bubble">@entry.Text</div>
+			}
+		</div>
+	}
+
+	@foreach (var request in pendingApprovals)
+	{
+		var call = request.ToolCall as FunctionCallContent;
+		<div class="approval-card">
+			<div class="approval-title">⏸ Approval required</div>
+			<div>The agent wants to run <code>@(call?.Name ?? "tool")</code> with:</div>
+			<pre>@FormatArguments(call)</pre>
+			<div class="approval-actions">
+				<button class="btn btn-success" disabled="@isBusy" @onclick="() => RespondAsync(request, approved: true)">Approve</button>
+				<button class="btn btn-outline-danger" disabled="@isBusy" @onclick="() => RespondAsync(request, approved: false)">Reject</button>
+			</div>
+		</div>
+	}
+
+	@if (isBusy)
+	{
+		<div class="entry activity"><span>Agent is working…</span></div>
+	}
+</div>
+
+@if (!string.IsNullOrWhiteSpace(errorMessage))
+{
+	<div class="alert alert-danger" role="alert">@errorMessage</div>
+}
+
+<div class="composer">
+	<textarea class="form-control" rows="3" placeholder="Ask about your orders, shipments or request a refund…"
+			  @bind="prompt" @bind:event="oninput" disabled="@(isBusy || pendingApprovals.Count > 0)"></textarea>
+	<button class="btn btn-primary" @onclick="SendAsync" disabled="@(!CanSend)">Send</button>
+</div>
+
+@code {
+	private enum EntryKind { User, Assistant, Activity }
+
+	private sealed class Entry(EntryKind kind, string text)
+	{
+		public EntryKind Kind { get; } = kind;
+		public string Text { get; set; } = text;
+	}
+
+	private static readonly JsonSerializerOptions PrettyJson = new() { WriteIndented = true };
+
+	private readonly List<Entry> transcript = [];
+	private readonly List<ToolApprovalRequestContent> pendingApprovals = [];
+	private readonly List<AIContent> approvalResponses = [];
+
+	// The AG-UI thread id. The client owns it and sends it on every run (ChatOptions.ConversationId);
+	// the API persists the agent session per thread, so only new messages are sent each turn and an
+	// interrupted run can be resumed on a later request.
+	private string threadId = NewThreadId();
+
+	private IChatClient? chatClient;
+	private int? customerId;
+	private string prompt = string.Empty;
+	private string errorMessage = string.Empty;
+	private bool isBusy;
+
+	private bool CanSend => !isBusy && pendingApprovals.Count == 0 && customerId > 0 && !string.IsNullOrWhiteSpace(prompt);
+
+	private async Task SendAsync()
+	{
+		if (!CanSend) return;
+
+		var text = prompt.Trim();
+		prompt = string.Empty;
+		transcript.Add(new Entry(EntryKind.User, text));
+
+		await RunAsync([new ChatMessage(ChatRole.User, text)]);
+	}
+
+	/// <summary>
+	/// The human decision. Once every pending approval is answered, the responses are sent back on a new run;
+	/// AGUIChatClient turns them into AG-UI "resume" entries and the server either executes or skips the tool.
+	/// </summary>
+	private async Task RespondAsync(ToolApprovalRequestContent request, bool approved)
+	{
+		pendingApprovals.Remove(request);
+		approvalResponses.Add(request.CreateResponse(approved, approved ? null : "Rejected by the support supervisor."));
+
+		var name = (request.ToolCall as FunctionCallContent)?.Name ?? "tool";
+		transcript.Add(new Entry(EntryKind.Activity, approved ? $"✅ Approved {name}" : $"❌ Rejected {name}"));
+
+		if (pendingApprovals.Count > 0) return; // wait until all pending approvals are decided
+
+		var resume = new ChatMessage(ChatRole.User, [.. approvalResponses]);
+		approvalResponses.Clear();
+		await RunAsync([resume]);
+	}
+
+	private async Task RunAsync(IList<ChatMessage> newMessages)
+	{
+		errorMessage = string.Empty;
+		isBusy = true;
+		chatClient ??= ClientFactory.Create(customerId!.Value);
+
+		var options = new ChatOptions { ConversationId = threadId };
+
+		var assistant = new Entry(EntryKind.Assistant, string.Empty);
+		var updates = new List<ChatResponseUpdate>();
+
+		try
+		{
+			await foreach (var update in chatClient.GetStreamingResponseAsync(newMessages, options))
+			{
+				updates.Add(update);
+
+				foreach (var content in update.Contents)
+				{
+					switch (content)
+					{
+						case FunctionCallContent call:
+							transcript.Add(new Entry(EntryKind.Activity, $"🔧 Calling {call.Name}"));
+							break;
+						case FunctionResultContent { Exception: not null } result:
+							transcript.Add(new Entry(EntryKind.Activity, $"⚠️ Tool failed: {result.Exception.Message}"));
+							break;
+						case ToolApprovalRequestContent:
+							transcript.Add(new Entry(EntryKind.Activity, "⏸ Run interrupted: waiting for human approval"));
+							break;
+					}
+				}
+
+				if (!string.IsNullOrEmpty(update.Text))
+				{
+					if (!transcript.Contains(assistant)) transcript.Add(assistant);
+					assistant.Text += update.Text;
+				}
+
+				StateHasChanged();
+			}
+
+			var response = updates.ToChatResponse();
+
+			pendingApprovals.AddRange(response.Messages
+				.SelectMany(m => m.Contents)
+				.OfType<ToolApprovalRequestContent>());
+		}
+		catch (Exception ex)
+		{
+			errorMessage = $"AG-UI request failed: {ex.Message}";
+		}
+		finally
+		{
+			isBusy = false;
+		}
+	}
+
+	private void NewConversation()
+	{
+		transcript.Clear();
+		pendingApprovals.Clear();
+		approvalResponses.Clear();
+		threadId = NewThreadId();
+		chatClient = null;
+		errorMessage = string.Empty;
+	}
+
+	private static string NewThreadId() => Guid.NewGuid().ToString("N");
+
+	private static string FormatArguments(FunctionCallContent? call) =>
+		call?.Arguments is { Count: > 0 } args ? JsonSerializer.Serialize(args, PrettyJson) : "(no arguments)";
+}
