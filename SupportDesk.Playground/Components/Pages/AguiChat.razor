@@ -18,7 +18,7 @@
 	<input id="customerId" class="form-control customer-id" type="number" min="1"
 		   @bind="customerId" disabled="@(chatClient is not null || isBusy)" />
 	<button class="btn btn-outline-secondary" @onclick="NewConversation" disabled="@isBusy">New conversation</button>
-	<span class="thread-id">thread: <code>@threadId</code></span>
+	<span class="thread-id">Conversation Id: <code>@conversationId</code></span>
 </div>
 
 <div class="transcript">
@@ -81,11 +81,8 @@
 	private readonly List<Entry> transcript = [];
 	private readonly List<ToolApprovalRequestContent> pendingApprovals = [];
 	private readonly List<AIContent> approvalResponses = [];
-
-	// The AG-UI thread id. The client owns it and sends it on every run (ChatOptions.ConversationId);
-	// the API persists the agent session per thread, so only new messages are sent each turn and an
-	// interrupted run can be resumed on a later request.
-	private string threadId = NewThreadId();
+	
+	private string conversationId = NewConversationId();
 
 	private IChatClient? chatClient;
 	private int? customerId;
@@ -105,18 +102,14 @@
 
 		await RunAsync([new ChatMessage(ChatRole.User, text)]);
 	}
-
-	/// <summary>
-	/// The human decision. Once every pending approval is answered, the responses are sent back on a new run;
-	/// AGUIChatClient turns them into AG-UI "resume" entries and the server either executes or skips the tool.
-	/// </summary>
+	
 	private async Task RespondAsync(ToolApprovalRequestContent request, bool approved)
 	{
 		pendingApprovals.Remove(request);
 		approvalResponses.Add(request.CreateResponse(approved, approved ? null : "Rejected by the support supervisor."));
 
 		var name = (request.ToolCall as FunctionCallContent)?.Name ?? "tool";
-		transcript.Add(new Entry(EntryKind.Activity, approved ? $"✅ Approved {name}" : $"❌ Rejected {name}"));
+		transcript.Add(new Entry(EntryKind.Activity, approved ? $"Approved {name}" : $"Rejected {name}"));
 
 		if (pendingApprovals.Count > 0) return; // wait until all pending approvals are decided
 
@@ -131,7 +124,7 @@
 		isBusy = true;
 		chatClient ??= ClientFactory.Create(customerId!.Value);
 
-		var options = new ChatOptions { ConversationId = threadId };
+		var options = new ChatOptions { ConversationId = conversationId };
 
 		var assistant = new Entry(EntryKind.Assistant, string.Empty);
 		var updates = new List<ChatResponseUpdate>();
@@ -147,13 +140,13 @@
 					switch (content)
 					{
 						case FunctionCallContent call:
-							transcript.Add(new Entry(EntryKind.Activity, $"🔧 Calling {call.Name}"));
+							transcript.Add(new Entry(EntryKind.Activity, $"Calling {call.Name}"));
 							break;
 						case FunctionResultContent { Exception: not null } result:
-							transcript.Add(new Entry(EntryKind.Activity, $"⚠️ Tool failed: {result.Exception.Message}"));
+							transcript.Add(new Entry(EntryKind.Activity, $"Tool failed: {result.Exception.Message}"));
 							break;
 						case ToolApprovalRequestContent:
-							transcript.Add(new Entry(EntryKind.Activity, "⏸ Run interrupted: waiting for human approval"));
+							transcript.Add(new Entry(EntryKind.Activity, "⏸Run interrupted: waiting for human approval"));
 							break;
 					}
 				}
@@ -188,12 +181,12 @@
 		transcript.Clear();
 		pendingApprovals.Clear();
 		approvalResponses.Clear();
-		threadId = NewThreadId();
+		conversationId = NewConversationId();
 		chatClient = null;
 		errorMessage = string.Empty;
 	}
 
-	private static string NewThreadId() => Guid.NewGuid().ToString("N");
+	private static string NewConversationId() => Guid.NewGuid().ToString("N");
 
 	private static string FormatArguments(FunctionCallContent? call) =>
 		call?.Arguments is { Count: > 0 } args ? JsonSerializer.Serialize(args, PrettyJson) : "(no arguments)";

@@ -76,7 +76,5 @@ app.UseHttpsRedirection();
 app.UseMiddleware<CustomerContextMiddleware>();
 
 app.MapChatEndpoints();
-app.MapAguiEndpoints();
-
 app.Run();
 
