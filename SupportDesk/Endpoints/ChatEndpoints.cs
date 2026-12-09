@@ -1,10 +1,7 @@
-﻿using Azure.AI.Projects;
-using Azure.Identity;
-using Microsoft.Agents.AI;
-using Microsoft.Extensions.AI;
-using SupportDesk.Http;
-using SupportDesk.Sessions;
-using SupportDesk.Tools;
+﻿using Microsoft.Agents.AI;
+using Microsoft.Agents.AI.Hosting.AGUI.AspNetCore;
+using SupportDesk.Agents;
+using SupportDesk.Services;
 
 namespace SupportDesk.Endpoints
 {
@@ -19,68 +16,43 @@ namespace SupportDesk.Endpoints
 		{
 			var group = app.MapGroup("/api/agents");
 
-			group.MapPost("/chat", async Task<IResult> (
-				ChatRequest request,
-				HttpContext httpContext,
-				ICustomerContext customer,
-				ISessionStore sessionStore,
-				CancellationToken ct
-				) =>
+
+			group.MapGet("/", (IAgentRegistry registry) => Results.Ok(registry.List()));
+
+			group.MapPost("/{agentName}/chat", async Task<IResult> (
+		   string agentName,
+		   ChatRequest request,
+		   AgentChatService chat,
+		   CancellationToken ct) =>
 			{
-				var orderTools = httpContext.RequestServices.GetRequiredService<OrderTools>();
-				var shipmentTools = httpContext.RequestServices.GetRequiredService<ShipmentTools>();
+				if (string.IsNullOrWhiteSpace(
+					request.message))
+				{
+					return Results.BadRequest(new { error = "Message is required." });
+				}
+
+				var result = await chat.ChatAsync(agentName, request.conversationId, request.message, ct);
+
+				return result is null
+					? Results.NotFound(new { error = $"Unknown agent '{agentName}'." })
+					: Results.Ok(new ChatResult<string>(result.Reply, result.ConversationId));
+			});
 
 
-				var endpoint = Environment.GetEnvironmentVariable("FOUNDRY_ENDPOINT");
-				var deploymentName = "gpt-5.4-mini";
-
-				var agentInstructions = """
-                      You are a friendly customer support agent for an online store.
-
-                      Rules:
-                      - Answer questions about the signed-in customer's orders using ONLY the tools provided.
-                      - Never guess order details. If the tools return nothing, say you could not find it.
-                      - You can only see the current customer's orders. Never discuss other customers.
-                      - You cannot issue refunds. If asked, explain the policy briefly and offer to hand off to a human.
-                      - Keep answers short, polite and specific (order numbers, dates, statuses).
-                      """;
-
-				AIAgent agent = new AIProjectClient(
-								new Uri(endpoint),
-								new AzureCliCredential())
-					.AsAIAgent(
-						model: deploymentName,
-						instructions: agentInstructions,
-
-						tools: [
-							  AIFunctionFactory.Create(orderTools.GetOrderDetails),
-							 AIFunctionFactory.Create(orderTools.GetRecentOrdersAsync),
-							 AIFunctionFactory.Create(shipmentTools.GetShipmentDetailsAsync)
-							],
-						name: "HelloAgent");
 
 
-				var conversationId =
-						string.IsNullOrWhiteSpace(request.conversationId)
-										? Guid.NewGuid().ToString("N")
-										: request.conversationId;
 
-				var key = new SessionKey(customer.GetCustomerId(), conversationId);
-				var saved = await sessionStore.GetAsync(key, ct);
 
-				AgentSession agentSession = saved is { } state
-					? await agent.DeserializeSessionAsync(state, cancellationToken: ct)
-					: await agent.CreateSessionAsync(ct);
+			// AG-UI protocol (POST, Server-Sent Events). Mapped on app, not group, to keep the
+			// /api/agui route; it stays under /api so CustomerContextMiddleware requires x-customer-id.
+			// The selector runs per request and resolves the agent from the request scope, so the
+			// scoped tools (OrderTools, RefundTools, ...) see the current customer's context.
+			app.MapAGUIServer("/api/agui/{agentName}", httpContext =>
+			{
+				var agentName = httpContext.GetRouteValue("agentName") as string;
+				var registry = httpContext.RequestServices.GetRequiredService<IAgentRegistry>();
 
-				var response = await agent.RunAsync(
-								request.message,
-								agentSession,
-								cancellationToken: ct);
-
-				var sessionState = await agent.SerializeSessionAsync(agentSession, cancellationToken: ct);
-				await sessionStore.SaveAsync(key, sessionState, ct);
-
-				return Results.Ok(new ChatResult<string>(response.Text, conversationId));
+				return agentName is not null && registry.TryGet(agentName, out AIAgent agent) ? agent : null;
 			});
 
 			return app;
