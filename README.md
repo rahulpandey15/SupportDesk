@@ -445,6 +445,8 @@ Each branch represents a step in the YouTube series. `master` is the published b
 | `Session3` | Agent Session 3 | AI Agent Tools in C#: Function Calling with Microsoft Agent Framework (.NET 10) | https://youtu.be/eDYZTiTiaBw |
 | `Session4` | Agent Session 4 | Build a C# AI Agent That Actually Remembers the Conversation | https://youtu.be/CoRMOos1bpg |
 | `Session5` | Agent Session 5 | Blazor Integration |https://youtu.be/mxwmF6m5bOo?si=vmZFAtTHpqJ5H1M9 |
+| `Session6` | Agent Session 6 | Human In The Loop- AG-UI |(https://youtu.be/M18e_lv8yq0?si=DkQdQdSS4yI4noa0)|
+
 
 Because `Session5` is the branch with the highest numeric suffix currently available, it contains the newest session content. Remote branches may include newer sessions later.
 
