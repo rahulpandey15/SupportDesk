@@ -3,19 +3,14 @@ using SupportDesk.Http;
 
 namespace SupportDesk.Sessions;
 
-/// <summary>
-/// Adapts the existing SQL-backed <see cref="ISessionStore"/> to the Agent Framework
-/// <see cref="AgentSessionStore"/> contract, so AG-UI threads are persisted in the same
-/// AgentSessions table as the REST chat endpoint.
-/// Persisting the session is what lets a human-in-the-loop run pause (interrupt) on one HTTP
-/// request and resume on a later one with the pending tool call still known to the agent.
-/// </summary>
-public sealed class AguiSessionStore(ISessionStore sessions, ICustomerContext customer) : AgentSessionStore
+public sealed class AguiSessionStore(ISessionStore sessions, ICustomerContext customer, ILogger<AguiSessionStore> logger) : AgentSessionStore
 {
 	public override async ValueTask<AgentSession?> GetSessionAsync(
 		AIAgent agent, AgentSessionStoreKey key, CancellationToken cancellationToken = default)
 	{
-		var saved = await sessions.GetAsync(ToSessionKey(key), cancellationToken);
+		var sessionKey = ToSessionKey(key);
+		var saved = await sessions.GetAsync(sessionKey, cancellationToken);
+		logger.LogInformation("AG-UI GetSessionAsync {ConversationId}: {Result}", sessionKey.ConversationId, saved is null ? "miss" : "hit");
 		return saved is { } state
 			? await agent.DeserializeSessionAsync(state, cancellationToken: cancellationToken)
 			: null;
@@ -25,17 +20,16 @@ public sealed class AguiSessionStore(ISessionStore sessions, ICustomerContext cu
 		AIAgent agent, AgentSessionStoreKey key, AgentSession session, CancellationToken cancellationToken = default)
 	{
 		var state = await agent.SerializeSessionAsync(session, cancellationToken: cancellationToken);
-		await sessions.SaveAsync(ToSessionKey(key), state, cancellationToken);
+		var sessionKey = ToSessionKey(key);
+		await sessions.SaveAsync(sessionKey, state, cancellationToken);
+		logger.LogInformation("AG-UI SaveSessionAsync {ConversationId}", sessionKey.ConversationId);
 	}
 
 	public override ValueTask DeleteSessionAsync(
 		AIAgent agent, AgentSessionStoreKey key, CancellationToken cancellationToken = default) =>
 		ValueTask.CompletedTask; // Not used by the AG-UI endpoint; ISessionStore has no delete.
 
-	/// <summary>
-	/// Every partition (agent name, isolation key) is part of the session identity, so it is folded
-	/// into the conversation id. The "agui:" prefix keeps these rows apart from REST conversations.
-	/// </summary>
+	
 	private SessionKey ToSessionKey(AgentSessionStoreKey key)
 	{
 		var partitions = key.Partitions is null

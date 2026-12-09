@@ -33,6 +33,8 @@ public sealed class SupportAgentDefinition(OrderTools orderTools,
 		// ApprovalRequiredAIFunction. Instead of running, the agent emits a ToolApprovalRequestContent,
 		// which AG-UI surfaces to the client as a RUN_FINISHED "interrupt". The tool only executes
 		// once the client resumes the run with an approval.
+
+
 		new ApprovalRequiredAIFunction(AIFunctionFactory.Create(refundTools.RequestFullOrderRefundAsync)),
 		new ApprovalRequiredAIFunction(AIFunctionFactory.Create(refundTools.RequestOrderItemRefundAsync)),
 	];

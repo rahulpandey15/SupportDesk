@@ -38,6 +38,11 @@ namespace SupportDesk.Endpoints
 					: Results.Ok(new ChatResult<string>(result.Reply, result.ConversationId));
 			});
 
+
+
+
+
+
 			// AG-UI protocol (POST, Server-Sent Events). Mapped on app, not group, to keep the
 			// /api/agui route; it stays under /api so CustomerContextMiddleware requires x-customer-id.
 			// The selector runs per request and resolves the agent from the request scope, so the
