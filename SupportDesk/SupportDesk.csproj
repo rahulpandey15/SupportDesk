@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk.Web">
+﻿<Project Sdk="Microsoft.NET.Sdk.Web">
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
@@ -6,6 +6,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <!-- MAAI001: AgentSessionStore / AG-UI hosting APIs are marked preview (evaluation) in Agent Framework 1.28. -->
     <NoWarn>$(NoWarn);MAAI001</NoWarn>
+    <UserSecretsId>8c52bc7c-3691-4a06-84d9-b907d35a2cc0</UserSecretsId>
   </PropertyGroup>
 
   <ItemGroup>

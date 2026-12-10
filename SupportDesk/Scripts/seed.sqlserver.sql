@@ -13,6 +13,7 @@ SET IDENTITY_INSERT dbo.Orders OFF;
 SET IDENTITY_INSERT dbo.OrderItems OFF;
 SET IDENTITY_INSERT dbo.Shipments OFF;
 SET IDENTITY_INSERT dbo.ShipmentEvents OFF;
+SET IDENTITY_INSERT dbo.Payments OFF;
 
 BEGIN TRANSACTION;
 
@@ -88,6 +89,22 @@ INSERT INTO dbo.OrderItems (OrderItemId, OrderId, ProductId, Quantity, UnitPrice
     (13, 6002, 8, 1, 39.00, N'Delivered');
 SET IDENTITY_INSERT dbo.OrderItems OFF;
 
+
+-- Payments (11): one per order, needed by the refund tools
+SET IDENTITY_INSERT dbo.Payments ON;
+INSERT INTO dbo.Payments (PaymentId, OrderId, Amount, Method, Status, PaidAt) VALUES
+    (1, 1031, 19.99, N'UPI', N'Paid', DATEADD(HOUR, -768, SYSUTCDATETIME())),
+    (2, 1038, 49.50, N'Card', N'Paid', DATEADD(HOUR, -216, SYSUTCDATETIME())),
+    (3, 1042, 129.98, N'Card', N'Paid', DATEADD(HOUR, -48, SYSUTCDATETIME())),
+    (4, 2001, 249.00, N'NetBanking', N'Paid', DATEADD(HOUR, -24, SYSUTCDATETIME())),
+    (5, 3001, 899.00, N'Card', N'Paid', DATEADD(HOUR, -432, SYSUTCDATETIME())),
+    (6, 3002, 249.00, N'UPI', N'Paid', DATEADD(HOUR, -528, SYSUTCDATETIME())),
+    (7, 4001, 188.00, N'Wallet', N'Paid', DATEADD(HOUR, -72, SYSUTCDATETIME())),
+    (8, 5001, 59.00, N'Card', N'Refunded', DATEADD(HOUR, -240, SYSUTCDATETIME())),
+    (9, 5002, 24.99, N'CashOnDelivery', N'Pending', NULL),
+    (10, 6001, 899.00, N'Card', N'Paid', DATEADD(HOUR, -288, SYSUTCDATETIME())),
+    (11, 6002, 39.00, N'UPI', N'Paid', DATEADD(HOUR, -480, SYSUTCDATETIME()));
+SET IDENTITY_INSERT dbo.Payments OFF;
 
 -- Shipments (8)
 SET IDENTITY_INSERT dbo.Shipments ON;

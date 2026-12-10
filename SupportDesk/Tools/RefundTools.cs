@@ -15,6 +15,13 @@ namespace SupportDesk.Tools
 		string Scope,
 		string Message);
 
+	public sealed record RefundStatusResult(
+		int RefundId,
+		int OrderId,
+		decimal Amount,
+		string Status,
+		DateTimeOffset RequestedAt);
+
 	public sealed class RefundTools
 	{
 		private readonly SupportDeskDbContext dbContext;
@@ -169,6 +176,30 @@ namespace SupportDesk.Tools
 				refund.RequiresApproval,
 				"OrderItem",
 				$"Refund request created for item {orderItemId} and sent for approval.");
+		}
+
+		[Description("Returns the status of refund requests for a specific order that belongs to the signed-in customer. Use when the user asks whether a refund was approved, rejected or is still pending.")]
+		public async Task<IReadOnlyList<RefundStatusResult>> GetRefundStatusAsync(
+			[Description("The numeric order ID (for example 1042).")]
+			int orderId,
+			CancellationToken cancellationToken)
+		{
+			int customerId = customer.GetCustomerId();
+
+			var refunds = await dbContext.Refunds
+				.AsNoTracking()
+				.Where(r => r.OrderId == orderId && r.Order.CustomerId == customerId)
+				.OrderByDescending(r => r.CreatedAt)
+				.ToListAsync(cancellationToken);
+
+			return refunds
+				.Select(r => new RefundStatusResult(
+					r.RefundId,
+					r.OrderId,
+					r.Amount,
+					r.Status.ToString(),
+					r.CreatedAt))
+				.ToList();
 		}
 
 		private async Task EnsureRefundAmountAvailableAsync(int orderId, decimal requestedAmount, CancellationToken cancellationToken)

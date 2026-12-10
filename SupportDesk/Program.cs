@@ -76,5 +76,6 @@ app.UseHttpsRedirection();
 app.UseMiddleware<CustomerContextMiddleware>();
 
 app.MapChatEndpoints();
+app.MapStaffRefundEndpoints();
 app.Run();
 

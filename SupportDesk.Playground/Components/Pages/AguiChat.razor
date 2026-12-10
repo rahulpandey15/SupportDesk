@@ -10,7 +10,7 @@
 <h1>AG-UI · Human-in-the-loop</h1>
 <p class="text-muted">
 	Streams the support agent over the AG-UI protocol. Ask for a refund (e.g. <em>"I want a full refund for order 1042, it arrived damaged"</em>):
-	the agent pauses before running the refund tool and waits for your approval.
+	the agent pauses before running the refund tool and waits for you to confirm. Submitted refunds stay pending until store staff approve them.
 </p>
 
 <div class="agui-toolbar">
@@ -40,12 +40,12 @@
 	{
 		var call = request.ToolCall as FunctionCallContent;
 		<div class="approval-card">
-			<div class="approval-title">⏸ Approval required</div>
+			<div class="approval-title">⏸ Confirm your request</div>
 			<div>The agent wants to run <code>@(call?.Name ?? "tool")</code> with:</div>
 			<pre>@FormatArguments(call)</pre>
 			<div class="approval-actions">
-				<button class="btn btn-success" disabled="@isBusy" @onclick="() => RespondAsync(request, approved: true)">Approve</button>
-				<button class="btn btn-outline-danger" disabled="@isBusy" @onclick="() => RespondAsync(request, approved: false)">Reject</button>
+				<button class="btn btn-success" disabled="@isBusy" @onclick="() => RespondAsync(request, approved: true)">Submit</button>
+				<button class="btn btn-outline-danger" disabled="@isBusy" @onclick="() => RespondAsync(request, approved: false)">Cancel</button>
 			</div>
 		</div>
 	}
@@ -106,10 +106,10 @@
 	private async Task RespondAsync(ToolApprovalRequestContent request, bool approved)
 	{
 		pendingApprovals.Remove(request);
-		approvalResponses.Add(request.CreateResponse(approved, approved ? null : "Rejected by the support supervisor."));
+		approvalResponses.Add(request.CreateResponse(approved, approved ? null : "Cancelled by the customer."));
 
 		var name = (request.ToolCall as FunctionCallContent)?.Name ?? "tool";
-		transcript.Add(new Entry(EntryKind.Activity, approved ? $"Approved {name}" : $"Rejected {name}"));
+		transcript.Add(new Entry(EntryKind.Activity, approved ? $"Confirmed {name}" : $"Cancelled {name}"));
 
 		if (pendingApprovals.Count > 0) return; // wait until all pending approvals are decided
 
@@ -146,7 +146,7 @@
 							transcript.Add(new Entry(EntryKind.Activity, $"Tool failed: {result.Exception.Message}"));
 							break;
 						case ToolApprovalRequestContent:
-							transcript.Add(new Entry(EntryKind.Activity, "⏸Run interrupted: waiting for human approval"));
+							transcript.Add(new Entry(EntryKind.Activity, "⏸Run interrupted: waiting for your confirmation"));
 							break;
 					}
 				}
