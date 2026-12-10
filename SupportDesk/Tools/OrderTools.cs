@@ -9,7 +9,7 @@ public sealed record OrderSummary(
 	string OrderId, DateTimeOffset PlacedAt, string Status, decimal Total, int ItemCount, List<ProductSummary> Products);
 
 public sealed record ProductSummary(
-		string ProductName, decimal Price, int Quantity, string Category);
+		string ProductName, decimal Price, int Quantity, string Category, int OrderItemId);
 
 public sealed class OrderTools(IOrderStore orderStore, ICustomerContext customer)
 {
@@ -38,7 +38,8 @@ public sealed class OrderTools(IOrderStore orderStore, ICustomerContext customer
 										i.Product.Name,
 										i.Product.Price,
 										i.Quantity,
-										i.Product.Category.ToString()))
+										i.Product.Category.ToString(),
+										i.OrderItemId))
 										.ToList()))
 					.ToList();
 	}
@@ -63,7 +64,8 @@ public sealed class OrderTools(IOrderStore orderStore, ICustomerContext customer
 				x.Product.Name,
 				x.Product.Price,
 				x.Quantity,
-				x.Product.Category.ToString()))
+				x.Product.Category.ToString(),
+				x.OrderItemId))
 				.ToList());
 
 		return orderSummary;
