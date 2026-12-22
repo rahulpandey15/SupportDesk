@@ -446,9 +446,41 @@ Each branch represents a step in the YouTube series. `master` is the published b
 | `Session4` | Agent Session 4 | Build a C# AI Agent That Actually Remembers the Conversation | https://youtu.be/CoRMOos1bpg |
 | `Session5` | Agent Session 5 | Blazor Integration |https://youtu.be/mxwmF6m5bOo?si=vmZFAtTHpqJ5H1M9 |
 | `Session6` | Agent Session 6 | Human In The Loop- AG-UI |https://youtu.be/M18e_lv8yq0?si=DkQdQdSS4yI4noa0|
+| `Session7` | Agent Session 7 | Workflows: executors, edges and staff approval (refund workflow) | _not published yet_ |
 
 
-Because `Session5` is the branch with the highest numeric suffix currently available, it contains the newest session content. Remote branches may include newer sessions later.
+Because `Session7` is the branch with the highest numeric suffix currently available, it contains the newest session content. Remote branches may include newer sessions later.
+
+## Refund workflow (Session 7)
+
+Refund requests now run through a Microsoft Agent Framework **workflow** (`SupportDesk/Workflows`). The refund tools no longer validate or write anything themselves: they start the workflow, which pauses until a staff member decides.
+
+```mermaid
+flowchart LR
+	V[ValidateRefund] -->|valid| C[CreateRefund]
+	V -->|invalid| I[InvalidRequest]
+	C --> P{{StaffApproval RequestPort}}
+	P -->|approved| PR[ProcessRefund]
+	P -->|rejected| R[RejectRefund]
+	PR --> N[NotifyCustomer]
+	R --> N
+	I --> N
+```
+
+| Concept | Where |
+|---|---|
+| Executors | `ValidateRefundExecutor`, `CreateRefundExecutor`, `DecisionExecutors.cs`, `NotifyCustomerExecutor` |
+| Edges (direct, conditional, fan-in) and builder | `RefundWorkflowFactory` |
+| Human step (`RequestPort`) | `RefundWorkflowFactory.StaffApprovalPort` |
+| Streaming events and resuming a paused run | `RefundWorkflowCoordinator` |
+
+Staff endpoints (send `x-staff-key`, which must match `Staff:ApiKey`):
+
+- `GET /staff/refunds/pending` lists refunds waiting for a decision.
+- `POST /staff/refunds/{refundId}/decision` with `{ "approved": true, "comment": "..." }` resumes the waiting workflow. It returns `409` if no workflow is waiting.
+
+> [!NOTE]
+> Paused workflows are held in memory, so restarting the API loses them. Making them survive a restart needs checkpointing, which is not covered in Session 7.
 
 ## Troubleshooting
 

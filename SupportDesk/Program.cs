@@ -14,6 +14,7 @@ using SupportDesk.Http;
 using SupportDesk.Services;
 using SupportDesk.Sessions;
 using SupportDesk.Tools;
+using SupportDesk.Workflows;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -47,6 +48,7 @@ builder.Services.AddScoped<ShipmentTools>();
 builder.Services.AddScoped<IShipmentStore, ShipmentStore>();    
 
 builder.Services.AddScoped<RefundTools>();
+builder.Services.AddSingleton<RefundWorkflowCoordinator>(); // runs refund workflows and keeps ones waiting for staff alive
 
 builder.Services.AddScoped<ICustomerContext,CustomerContext>(); 
 builder.Services.AddScoped<ISessionStore,SqlSessionStore>();
